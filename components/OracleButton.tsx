@@ -1,7 +1,8 @@
 'use client';
 
+import React from 'react';
 import { motion } from 'framer-motion';
-import { VenueWithDistance, OracleRequest } from '@/lib/types';
+import { VenueWithDistance, OracleRequest, Prophecy } from '@/lib/types';
 import { useI18n } from '@/contexts/I18nContext';
 import { useOracle } from '@/hooks/useOracle';
 import ForgingLoader from './ForgingLoader';
@@ -9,7 +10,7 @@ import { Eye } from 'lucide-react';
 
 interface OracleButtonProps {
   venue: VenueWithDistance;
-  onProphecyReceived: (prophecy: any) => void;
+  onProphecyReceived: (prophecy: Prophecy | null) => void;
   className?: string;
 }
 
@@ -33,12 +34,22 @@ export default function OracleButton({
 
     try {
       await consultOracle(oracleRequest);
-      // Notify parent component when prophecy is received
-      onProphecyReceived(prophecy);
+      // The prophecy will be available through the useOracle hook
+      // Notify parent when consultation is complete
+      if (prophecy) {
+        onProphecyReceived(prophecy);
+      }
     } catch (error) {
       console.error('Failed to consult Oracle:', error);
     }
   };
+
+  // Notify parent when prophecy is received
+  React.useEffect(() => {
+    if (prophecy && !loading && !error) {
+      onProphecyReceived(prophecy);
+    }
+  }, [prophecy, loading, error, onProphecyReceived]);
 
   if (loading) {
     return (

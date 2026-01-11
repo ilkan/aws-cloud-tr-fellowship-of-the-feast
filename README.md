@@ -24,7 +24,8 @@ A Lord of the Rings-themed food discovery app that helps users find nearby resta
 ### Prerequisites
 
 - Node.js 18+ and npm
-- AWS account with Bedrock access (for Oracle functionality)
+- Google Maps API key (for venue data)
+- AWS account with Bedrock access (for Oracle functionality - optional)
 
 ### Installation
 
@@ -46,6 +47,10 @@ cp .env.example .env.local
 
 4. Configure your environment variables in `.env.local`:
 
+#### Required for Google Places API:
+- `GOOGLE_MAPS_API_KEY` - Google Maps API key for venue data and reviews
+- `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` - Public Google Maps API key
+
 #### Required for Oracle (AI) Functionality:
 - `BEDROCK_AGENT_ID` - Your AWS Bedrock Agent ID
 - `BEDROCK_AGENT_ALIAS_ID` - Your Bedrock Agent Alias (usually "TSTALIASID" for testing)
@@ -57,29 +62,33 @@ The app uses AWS SDK which supports multiple authentication methods:
 - **AWS CLI profiles** (recommended for development)
 - **Environment variables** (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY)
 
-### AWS Bedrock Setup
+### AWS Bedrock Setup (Oracle Functionality)
 
-1. **Create a Bedrock Agent:**
-   - Go to AWS Bedrock console
-   - Create a new agent with a gastronomical sage persona
-   - Note the Agent ID and Alias ID
+The Oracle feature requires AWS Bedrock to provide AI-powered review summaries. You have two setup options:
 
-2. **Configure IAM Permissions:**
-   Your AWS credentials need the following permissions:
-   ```json
-   {
-     "Version": "2012-10-17",
-     "Statement": [
-       {
-         "Effect": "Allow",
-         "Action": [
-           "bedrock:InvokeAgent"
-         ],
-         "Resource": "arn:aws:bedrock:*:*:agent/*"
-       }
-     ]
-   }
-   ```
+#### Option 1: Automated Setup (Recommended)
+```bash
+# Ensure AWS CLI is configured
+aws configure
+
+# Run the automated setup script
+./scripts/setup-bedrock-agent.sh
+
+# Test the configuration
+node scripts/test-oracle.js
+```
+
+#### Option 2: Manual Setup
+Follow the detailed [AWS Setup Guide](AWS_SETUP.md) for step-by-step instructions.
+
+**Quick Manual Steps:**
+1. Enable Bedrock model access (Anthropic Claude 3 Sonnet)
+2. Create IAM role with Bedrock permissions
+3. Create Bedrock agent with Oracle instructions
+4. Create agent alias
+5. Update `.env.local` with agent details
+
+**Note:** The app will work without AWS setup, but Oracle functionality will be disabled.
 
 ### Development
 
@@ -102,6 +111,21 @@ npm run test:property
 
 # Coverage report
 npm run test:coverage
+```
+
+### Utility Scripts
+
+The project includes several utility scripts to help with setup and testing:
+
+```bash
+# AWS Bedrock setup (automated)
+./scripts/setup-bedrock-agent.sh
+
+# Test Oracle configuration
+node scripts/test-oracle.js
+
+# Manual setup guide
+cat scripts/setup-bedrock-manual.md
 ```
 
 ### Building for Production
@@ -154,6 +178,8 @@ hooks/                 # Custom React hooks
 
 | Variable | Description | Required | Default |
 |----------|-------------|----------|---------|
+| `GOOGLE_MAPS_API_KEY` | Google Maps API key | Yes | - |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Public Google Maps API key | Yes | - |
 | `BEDROCK_AGENT_ID` | AWS Bedrock Agent ID | Yes* | - |
 | `BEDROCK_AGENT_ALIAS_ID` | Bedrock Agent Alias | Yes* | - |
 | `AWS_REGION` | AWS region | Yes* | us-east-1 |
@@ -224,9 +250,17 @@ Ensure your deployment platform supports:
 ## Troubleshooting
 
 ### Oracle Not Working
-- Verify AWS credentials and permissions
-- Check Bedrock agent is deployed and accessible
-- Ensure correct region configuration
+1. **Run the test script**: `node scripts/test-oracle.js`
+2. **Check AWS credentials**: `aws sts get-caller-identity`
+3. **Verify environment variables**: Ensure `BEDROCK_AGENT_ID`, `BEDROCK_AGENT_ALIAS_ID`, and `AWS_REGION` are set
+4. **Check Bedrock permissions**: Your AWS user/role needs `bedrock:InvokeAgent` permission
+5. **Verify agent status**: Agent should be in "Prepared" status in AWS console
+
+### Venues Not Loading
+1. **Check Google Maps API key**: Ensure `GOOGLE_MAPS_API_KEY` is valid and has Places API enabled
+2. **Verify API quotas**: Check Google Cloud Console for API usage limits
+3. **Check browser console**: Look for API errors or CORS issues
+4. **Test geolocation**: Ensure location services are enabled
 
 ### Location Not Detected
 - Enable location services in browser
@@ -237,3 +271,5 @@ Ensure your deployment platform supports:
 - Check internet connection
 - Verify Leaflet dependencies are installed
 - Ensure map container has proper dimensions
+
+For detailed AWS setup troubleshooting, see [AWS_SETUP.md](AWS_SETUP.md).

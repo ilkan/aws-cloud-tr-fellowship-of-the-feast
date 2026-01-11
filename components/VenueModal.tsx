@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, MapPin, Coffee, Utensils, Wine, Star, Navigation } from 'lucide-react';
 import { VenueWithDistance, Prophecy } from '@/lib/types';
@@ -7,13 +8,12 @@ import { formatDistance } from '@/lib/utils';
 import RingRating from './RingRating';
 import ProphecyDisplay from './ProphecyDisplay';
 import OracleButton from './OracleButton';
+import { useOracle } from '@/hooks/useOracle';
 
 interface VenueModalProps {
   venue: VenueWithDistance | null;
-  prophecy?: Prophecy | null;
   onClose: () => void;
-  onOracleConsult: (venue: VenueWithDistance) => void;
-  oracleLoading?: boolean;
+  onOracleConsult?: (venue: VenueWithDistance) => void;
   className?: string;
 }
 
@@ -31,12 +31,40 @@ const categoryLabels = {
 
 export default function VenueModal({ 
   venue, 
-  prophecy, 
   onClose, 
   onOracleConsult,
-  oracleLoading = false,
   className = '' 
 }: VenueModalProps) {
+  const { prophecy, error, loading } = useOracle();
+  const [currentVenueProphecy, setCurrentVenueProphecy] = useState<Prophecy | null>(null);
+  const [currentVenueError, setCurrentVenueError] = useState<string | null>(null);
+  const [isOracleLoading, setIsOracleLoading] = useState(false);
+
+  // Reset prophecy when venue changes
+  useEffect(() => {
+    if (venue) {
+      setCurrentVenueProphecy(null);
+      setCurrentVenueError(null);
+      setIsOracleLoading(false);
+    }
+  }, [venue?.id]);
+
+  // Update local state when Oracle hook state changes
+  useEffect(() => {
+    if (prophecy) {
+      setCurrentVenueProphecy(prophecy);
+      setCurrentVenueError(null);
+      setIsOracleLoading(false);
+    } else if (error) {
+      setCurrentVenueError(error);
+      setCurrentVenueProphecy(null);
+      setIsOracleLoading(false);
+    } else if (loading) {
+      setIsOracleLoading(true);
+      setCurrentVenueError(null);
+    }
+  }, [prophecy, error, loading]);
+
   if (!venue) return null;
 
   const CategoryIcon = categoryIcons[venue.type];
@@ -47,8 +75,14 @@ export default function VenueModal({
     }
   };
 
-  const handleOracleClick = () => {
-    onOracleConsult(venue);
+  const handleProphecyReceived = (receivedProphecy: Prophecy | null) => {
+    if (receivedProphecy) {
+      setCurrentVenueProphecy(receivedProphecy);
+      setCurrentVenueError(null);
+    }
+    if (onOracleConsult) {
+      onOracleConsult(venue);
+    }
   };
 
   return (
@@ -149,13 +183,32 @@ export default function VenueModal({
                     </h3>
                     <OracleButton
                       venue={venue}
-                      onProphecyReceived={() => onOracleConsult(venue)}
+                      onProphecyReceived={handleProphecyReceived}
                     />
                   </div>
                   
-                  {prophecy ? (
-                    <ProphecyDisplay prophecy={prophecy} />
-                  ) : (
+                  {isOracleLoading && (
+                    <div className="text-center py-4">
+                      <div className="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-ring-gold"></div>
+                      <p className="text-gray-600 italic mt-2 text-sm">
+                        The Oracle is consulting the ancient texts...
+                      </p>
+                    </div>
+                  )}
+                  
+                  {currentVenueError && !isOracleLoading && (
+                    <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-center">
+                      <p className="text-red-700 text-sm font-medium">
+                        {currentVenueError}
+                      </p>
+                    </div>
+                  )}
+                  
+                  {currentVenueProphecy && !isOracleLoading && !currentVenueError && (
+                    <ProphecyDisplay prophecy={currentVenueProphecy} />
+                  )}
+                  
+                  {!currentVenueProphecy && !isOracleLoading && !currentVenueError && (
                     <p className="text-gray-600 italic text-center py-4 text-sm sm:text-base">
                       Consult the Oracle to reveal the prophecy about this establishment...
                     </p>

@@ -1,6 +1,6 @@
 'use server';
 
-import { Venue, Coordinates } from '@/lib/types';
+import { Venue, Coordinates, Review } from '@/lib/types';
 
 interface GooglePlaceResult {
   place_id: string;
@@ -68,6 +68,44 @@ function getPhotoUrl(photoReference: string): string {
   return `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photo_reference=${photoReference}&key=${apiKey}`;
 }
 
+// Function to fetch detailed place information including reviews
+async function fetchPlaceDetails(placeId: string): Promise<{ reviews: Review[]; error?: string }> {
+  const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+  
+  if (!apiKey) {
+    return { reviews: [], error: 'Google Maps API key not configured' };
+  }
+
+  try {
+    const url = new URL('https://maps.googleapis.com/maps/api/place/details/json');
+    url.searchParams.set('place_id', placeId);
+    url.searchParams.set('fields', 'reviews');
+    url.searchParams.set('key', apiKey);
+
+    const response = await fetch(url.toString());
+    const data = await response.json();
+
+    if (data.status !== 'OK') {
+      console.error('Google Place Details API error:', data.status, data.error_message);
+      return { reviews: [], error: data.error_message || `API error: ${data.status}` };
+    }
+
+    const reviews: Review[] = (data.result?.reviews || []).map((review: any, index: number) => ({
+      id: `${placeId}-review-${index}`,
+      authorName: review.author_name || 'Anonymous',
+      rating: review.rating || 0,
+      text: review.text || '',
+      date: review.time ? new Date(review.time * 1000).toISOString() : new Date().toISOString(),
+      language: (review.language === 'tr' ? 'tr' : 'en') as 'en' | 'tr'
+    }));
+
+    return { reviews };
+  } catch (error) {
+    console.error('Error fetching place details:', error);
+    return { reviews: [], error: 'Failed to fetch place details' };
+  }
+}
+
 export async function searchNearbyPlaces(
   coordinates: Coordinates,
   radius: number = 2000
@@ -93,33 +131,39 @@ export async function searchNearbyPlaces(
       return { venues: [], error: data.error_message || `API error: ${data.status}` };
     }
 
-    const venues: Venue[] = data.results
-      .filter(place => place.geometry?.location)
-      .slice(0, 20)
-      .map(place => {
-        const type = mapPlaceTypeToVenueType(place.types || []);
-        return {
-          id: place.place_id,
-          name: generateFantasyName(place.name, type),
-          originalName: place.name,
-          type,
-          coordinates: {
-            latitude: place.geometry.location.lat,
-            longitude: place.geometry.location.lng,
-          },
-          address: place.vicinity || place.formatted_address || 'Unknown Address',
-          rating: place.rating || 0,
-          userRatingsTotal: place.user_ratings_total || 0,
-          priceLevel: place.price_level,
-          isOpen: place.opening_hours?.open_now,
-          photoUrl: place.photos?.[0]?.photo_reference 
-            ? getPhotoUrl(place.photos[0].photo_reference)
-            : undefined,
-          reviews: [], // Reviews would require additional API calls
-        };
-      });
+    // Process venues and fetch reviews for each
+    const venuesWithReviews: Venue[] = [];
+    
+    for (const place of data.results.filter(p => p.geometry?.location).slice(0, 20)) {
+      const type = mapPlaceTypeToVenueType(place.types || []);
+      
+      // Fetch reviews for this place
+      const { reviews } = await fetchPlaceDetails(place.place_id);
+      
+      const venue: Venue = {
+        id: place.place_id,
+        name: generateFantasyName(place.name, type),
+        originalName: place.name,
+        type,
+        coordinates: {
+          latitude: place.geometry.location.lat,
+          longitude: place.geometry.location.lng,
+        },
+        address: place.vicinity || place.formatted_address || 'Unknown Address',
+        rating: place.rating || 0,
+        userRatingsTotal: place.user_ratings_total || 0,
+        priceLevel: place.price_level,
+        isOpen: place.opening_hours?.open_now,
+        photoUrl: place.photos?.[0]?.photo_reference 
+          ? getPhotoUrl(place.photos[0].photo_reference)
+          : undefined,
+        reviews, // Now includes real reviews
+      };
+      
+      venuesWithReviews.push(venue);
+    }
 
-    return { venues };
+    return { venues: venuesWithReviews };
   } catch (error) {
     console.error('Error fetching places:', error);
     return { venues: [], error: 'Failed to fetch nearby places' };

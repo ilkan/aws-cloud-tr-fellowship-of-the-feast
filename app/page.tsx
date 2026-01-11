@@ -33,12 +33,6 @@ export default function Home() {
     setSelectedVenue(venue);
   };
 
-  const handleOracleClick = (venue: VenueWithDistance) => {
-    // Oracle functionality will be handled by the OracleButton component
-    // This is just a placeholder for the interface
-    console.log('Oracle clicked for venue:', venue.name);
-  };
-
   const handleCloseModal = () => {
     setSelectedVenue(null);
   };
@@ -119,7 +113,6 @@ export default function Home() {
               <div className="max-w-4xl mx-auto">
                 <ListView
                   onVenueSelect={handleVenueSelect}
-                  onOracleClick={handleOracleClick}
                   className="h-[calc(100vh-10rem)] sm:h-[calc(100vh-12rem)]"
                 />
               </div>
@@ -133,7 +126,6 @@ export default function Home() {
         <VenueModal
           venue={selectedVenue}
           onClose={handleCloseModal}
-          onOracleConsult={handleOracleClick}
         />
       )}
     </div>
